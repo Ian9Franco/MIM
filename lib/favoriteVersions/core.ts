@@ -3,6 +3,8 @@
  * Las API keys permanecen en el servidor: el cliente solo llama a `/api/favorites/game-versions`.
  */
 
+import { isAllowedCurseForgeProjectId, isAllowedModrinthProjectId } from "./gameVersionsQuerySchema";
+
 export const FAVORITE_VERSION_OPTIONS = ["1.21.1", "1.20.1"] as const;
 export type FavoriteVersionFilter = "all" | (typeof FAVORITE_VERSION_OPTIONS)[number];
 
@@ -55,13 +57,18 @@ export function toStringArray(value: unknown): string[] {
 }
 
 const BATCH_SIZE = 100;
+const CLIENT_FETCH_TIMEOUT_MS = 30_000;
 
 async function fetchVersionsBatch(modrinth: string[], curseforge: string[]): Promise<Record<string, string[]>> {
   const params = new URLSearchParams();
-  if (modrinth.length) params.set("modrinth", modrinth.join(","));
-  if (curseforge.length) params.set("curseforge", curseforge.join(","));
+  const safeModrinth = modrinth.filter(isAllowedModrinthProjectId);
+  const safeCurseforge = curseforge.filter(isAllowedCurseForgeProjectId);
+  if (safeModrinth.length) params.set("modrinth", safeModrinth.join(","));
+  if (safeCurseforge.length) params.set("curseforge", safeCurseforge.join(","));
   try {
-    const res = await fetch(`/api/favorites/game-versions?${params.toString()}`);
+    const res = await fetch(`/api/favorites/game-versions?${params.toString()}`, {
+      signal: AbortSignal.timeout(CLIENT_FETCH_TIMEOUT_MS),
+    });
     if (!res.ok) return {};
     const payload = (await res.json()) as { versions?: Record<string, unknown> };
     const out: Record<string, string[]> = {};

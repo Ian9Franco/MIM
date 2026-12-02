@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { withApiGuard } from "@/lib/apiGuard";
 import { getClientIp } from "@/lib/rateLimiter";
-import { getApiKey } from "@/lib/core/settings";
-import { buildHeaders } from "@/services/modrinth/CollectionService";
 import { favoriteGameVersionsQuerySchema } from "@/lib/favoriteVersions/gameVersionsQuerySchema";
+import { desktopFavoriteVersionsUpstream } from "@/lib/favoriteVersions/desktopGameVersionsUpstream";
 import { resolveFavoriteGameVersionsUpstream } from "@/lib/favoriteVersions/serverGameVersions";
 
 const querySchema = favoriteGameVersionsQuerySchema;
@@ -15,7 +14,6 @@ const querySchema = favoriteGameVersionsQuerySchema;
  */
 export const GET = withApiGuard(
   {
-    // Bucket propio: no compite con el resto de rutas que comparten el límite por IP.
     rateLimit: {
       windowMs: 60 * 1000,
       maxRequests: 30,
@@ -24,12 +22,7 @@ export const GET = withApiGuard(
     querySchema,
   },
   async ({ query }) => {
-    const modrinthHeaders: Record<string, string> =
-      buildHeaders() ?? { "User-Agent": "MIM-App/1.0 (contact@mim.local)" };
-    const versions = await resolveFavoriteGameVersionsUpstream(query, {
-      modrinthHeaders,
-      curseforgeApiKey: getApiKey("curseforge") || null,
-    });
+    const versions = await resolveFavoriteGameVersionsUpstream(query, desktopFavoriteVersionsUpstream());
     return NextResponse.json({ versions });
   },
 );

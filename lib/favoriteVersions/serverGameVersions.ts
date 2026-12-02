@@ -1,3 +1,8 @@
+import {
+  isAllowedCurseForgeProjectId,
+  isAllowedModrinthProjectId,
+} from "@/lib/favoriteVersions/gameVersionsQuerySchema";
+
 const MODRINTH_PROJECTS_URL = "https://api.modrinth.com/v2/projects" as const;
 const CURSEFORGE_MODS_URL = "https://api.curseforge.com/v1/mods" as const;
 const CHUNK = 50;
@@ -58,10 +63,12 @@ async function modrinthVersions(
 ): Promise<Record<string, string[]>> {
   const out: Record<string, string[]> = {};
   const signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
+  const safeIds = ids.filter(isAllowedModrinthProjectId);
   await Promise.all(
-    chunks(ids, CHUNK).map(async (chunk) => {
-      const query = new URLSearchParams({ ids: JSON.stringify(chunk) });
-      const res = await fetch(`${MODRINTH_PROJECTS_URL}?${query.toString()}`, {
+    chunks(safeIds, CHUNK).map(async (chunk) => {
+      const url = new URL(MODRINTH_PROJECTS_URL);
+      url.searchParams.set("ids", JSON.stringify(chunk));
+      const res = await fetch(url, {
         ...extraInit,
         headers,
         signal,
@@ -81,6 +88,7 @@ async function curseForgeVersions(ids: string[], apiKey: string): Promise<Record
   const out: Record<string, string[]> = {};
   const signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
   const numericIds = ids
+    .filter(isAllowedCurseForgeProjectId)
     .map((id) => Number(id))
     .filter((id) => Number.isInteger(id) && id > 0 && id <= 2_147_483_647);
   await Promise.all(

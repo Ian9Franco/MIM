@@ -1,5 +1,5 @@
-const MODRINTH_API = "https://api.modrinth.com/v2";
-const CURSEFORGE_API = "https://api.curseforge.com/v1";
+const MODRINTH_PROJECTS_URL = "https://api.modrinth.com/v2/projects" as const;
+const CURSEFORGE_MODS_URL = "https://api.curseforge.com/v1/mods" as const;
 const CHUNK = 50;
 const MC_VERSION = /^\d+(?:\.\d+){1,3}$/;
 const UPSTREAM_TIMEOUT_MS = 25_000;
@@ -41,7 +41,8 @@ async function modrinthVersions(
   const signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
   await Promise.all(
     chunks(ids, CHUNK).map(async (chunk) => {
-      const res = await fetch(`${MODRINTH_API}/projects?ids=${encodeURIComponent(JSON.stringify(chunk))}`, {
+      const query = new URLSearchParams({ ids: JSON.stringify(chunk) });
+      const res = await fetch(`${MODRINTH_PROJECTS_URL}?${query.toString()}`, {
         ...extraInit,
         headers,
         signal,
@@ -60,10 +61,12 @@ async function modrinthVersions(
 async function curseForgeVersions(ids: string[], apiKey: string): Promise<Record<string, string[]>> {
   const out: Record<string, string[]> = {};
   const signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
-  const numericIds = ids.filter((id) => /^\d+$/.test(id)).map(Number);
+  const numericIds = ids
+    .map((id) => Number(id))
+    .filter((id) => Number.isInteger(id) && id > 0 && id <= 2_147_483_647);
   await Promise.all(
     chunks(numericIds, CHUNK).map(async (modIds) => {
-      const res = await fetch(`${CURSEFORGE_API}/mods`, {
+      const res = await fetch(CURSEFORGE_MODS_URL, {
         method: "POST",
         headers: { Accept: "application/json", "Content-Type": "application/json", "x-api-key": apiKey },
         body: JSON.stringify({ modIds }),
@@ -93,10 +96,16 @@ export async function resolveFavoriteGameVersionsUpstream(
 ): Promise<Record<string, string[]>> {
   const [modrinth, curseforge] = await Promise.all([
     query.modrinth.length
-      ? modrinthVersions(query.modrinth, options.modrinthHeaders, options.modrinthRequestInit).catch(() => ({}))
+      ? modrinthVersions(query.modrinth, options.modrinthHeaders, options.modrinthRequestInit).catch((err) => {
+          console.error("favorite game-versions modrinth upstream", err);
+          return {};
+        })
       : Promise.resolve({}),
     query.curseforge.length && options.curseforgeApiKey
-      ? curseForgeVersions(query.curseforge, options.curseforgeApiKey).catch(() => ({}))
+      ? curseForgeVersions(query.curseforge, options.curseforgeApiKey).catch((err) => {
+          console.error("favorite game-versions curseforge upstream", err);
+          return {};
+        })
       : Promise.resolve({}),
   ]);
   return { ...modrinth, ...curseforge };

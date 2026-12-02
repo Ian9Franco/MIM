@@ -16,12 +16,7 @@ import {
   globalRecentUpdatesFetchedAt,
 } from "../profile/utils";
 import { useProfileVault } from "../profile/useProfileVault";
-import { useFavoriteVersions } from "../../hooks/useFavoriteVersions";
-import {
-  favoriteVersionKey,
-  matchesFavoriteVersion,
-  type FavoriteVersionFilter,
-} from "../../lib/favoriteVersions";
+import { useProfileFavoriteVersionFilter } from "../../hooks/useProfileFavoriteVersionFilter";
 import { ProfileAuthForm } from "../profile/ProfileAuthForm";
 import { ProfileHeader } from "../profile/ProfileHeader";
 import { ProfileDraftsSection } from "../profile/ProfileDraftsSection";
@@ -69,7 +64,6 @@ export function ProfileTab({
 }: ProfileTabProps) {
   const [recentUpdates, setRecentUpdates] = React.useState<Record<string, boolean>>({});
   const [favoriteFilter, setFavoriteFilter] = React.useState<"all" | "updated">("all");
-  const [versionFilter, setVersionFilter] = React.useState<FavoriteVersionFilter>("all");
   const [expandedSections, setExpandedSections] = React.useState({ favorites: false, shares: false, creators: false });
 
   const mineDrafts = React.useMemo(
@@ -99,27 +93,12 @@ export function ProfileTab({
     });
   }, [userFavorites, recentUpdates]);
 
-  const favoriteVersionTargets = React.useMemo(
-    () => userFavorites.map((item) => ({
-      projectId: String(item.mod_id ?? item.project_id ?? item.projectId ?? item.id ?? ""),
-      source: String(item.platform ?? item.source ?? "modrinth"),
-    })),
-    [userFavorites]
-  );
-  const { versionsByKey: favoriteVersions, loading: favoriteVersionsLoading } = useFavoriteVersions(
-    favoriteVersionTargets,
-    versionFilter !== "all"
-  );
-
-  const filteredUserFavorites = React.useMemo(
-    () => sortedUserFavorites.filter((item) => {
-      const id = String(item.mod_id ?? item.project_id ?? item.projectId ?? item.id ?? "");
-      const source = String(item.platform ?? item.source ?? "modrinth");
-      if (favoriteFilter === "updated" && !recentUpdates[projectUpdateKey(source, id)]) return false;
-      return matchesFavoriteVersion(favoriteVersions[favoriteVersionKey(source, id)], versionFilter);
-    }),
-    [favoriteFilter, favoriteVersions, recentUpdates, sortedUserFavorites, versionFilter]
-  );
+  const {
+    versionFilter,
+    setVersionFilter,
+    filteredUserFavorites,
+    favoriteVersionsLoading,
+  } = useProfileFavoriteVersionFilter(userFavorites, sortedUserFavorites, favoriteFilter, recentUpdates);
 
   const latestDraft = React.useMemo(
     () => mineDrafts.reduce<HomeDraft | null>((latest, draft) => {

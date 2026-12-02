@@ -4,7 +4,8 @@ import React from "react";
 import { motion } from "framer-motion";
 import { Check, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import type { ModHit } from "../SpotlightMarquees";
-import { FAVORITE_VERSION_OPTIONS, type FavoriteVersionFilter } from "../../lib/favoriteVersions";
+import type { FavoriteVersionFilter } from "../../lib/favoriteVersions";
+import { ProfileFavoriteVersionChips } from "./ProfileFavoriteVersionChips";
 import {
   readFavoriteMeta,
   projectUpdateKey,
@@ -60,13 +61,7 @@ export function ProfileFavoritesSection({
           </button>
         ))}
       </div>
-      <div className="inline-flex w-fit rounded-xl border border-border bg-surface/70 p-0.5" role="group" aria-label="Filtrar favoritos por versión">
-        {(["all", ...FAVORITE_VERSION_OPTIONS] as const).map((value) => (
-          <button key={value} type="button" aria-pressed={versionFilter === value} onClick={() => onVersionFilterChange(value)} className={`rounded-lg px-3 py-1 text-[9px] font-bold transition-all ${versionFilter === value ? "mim-control-3d-active bg-orange-500/15 text-orange-400" : "text-white/40"}`}>
-            {value === "all" ? "Todas" : value}
-          </button>
-        ))}
-      </div>
+      <ProfileFavoriteVersionChips versionFilter={versionFilter} onVersionFilterChange={onVersionFilterChange} />
       {loadingUserData || versionsLoading ? (
         <div className="py-6 flex items-center justify-center">
           <Loader2 className="w-5 h-5 text-emerald-400 animate-spin" />

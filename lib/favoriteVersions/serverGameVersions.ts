@@ -1,3 +1,4 @@
+import { fetchWithRetry } from "@/lib/network";
 import {
   isAllowedCurseForgeProjectId,
   isAllowedModrinthProjectId,
@@ -68,13 +69,18 @@ async function modrinthVersions(
     chunks(safeIds, CHUNK).map(async (chunk) => {
       const url = new URL(MODRINTH_PROJECTS_URL);
       url.searchParams.set("ids", JSON.stringify(chunk));
-      const res = await fetch(url, {
+      const result = await fetchWithRetry<ModrinthProject[]>(url, {
         ...extraInit,
         headers,
         signal,
+        policy: { maxAttempts: 2, baseDelayMs: 250 },
+        parser: async (res) => {
+          if (!res.ok) throw new Error(`modrinth upstream ${res.status}`);
+          return (await res.json()) as ModrinthProject[];
+        },
       });
-      if (!res.ok) return;
-      const projects = (await res.json()) as ModrinthProject[];
+      if (!result.ok) return;
+      const projects = result.data;
       for (const project of Array.isArray(projects) ? projects : []) {
         if (!project?.id || !Array.isArray(project.game_versions)) continue;
         out[`modrinth:${project.id}`] = project.game_versions.filter((v): v is string => typeof v === "string");
@@ -93,15 +99,19 @@ async function curseForgeVersions(ids: string[], apiKey: string): Promise<Record
     .filter((id) => Number.isInteger(id) && id > 0 && id <= 2_147_483_647);
   await Promise.all(
     chunks(numericIds, CHUNK).map(async (modIds) => {
-      const res = await fetch(CURSEFORGE_MODS_URL, {
+      const result = await fetchWithRetry<{ data?: CurseForgeBatchMod[] }>(CURSEFORGE_MODS_URL, {
         method: "POST",
         headers: { Accept: "application/json", "Content-Type": "application/json", "x-api-key": apiKey },
         body: JSON.stringify({ modIds }),
         signal,
+        policy: { maxAttempts: 2, baseDelayMs: 250 },
+        parser: async (res) => {
+          if (!res.ok) throw new Error(`curseforge upstream ${res.status}`);
+          return (await res.json()) as { data?: CurseForgeBatchMod[] };
+        },
       });
-      if (!res.ok) return;
-      const payload = (await res.json()) as { data?: CurseForgeBatchMod[] };
-      Object.assign(out, mapCurseForgeBatch(payload));
+      if (!result.ok) return;
+      Object.assign(out, mapCurseForgeBatch(result.data));
     }),
   );
   return out;

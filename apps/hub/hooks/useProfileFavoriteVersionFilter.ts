@@ -3,6 +3,7 @@
 import React from "react";
 import { useFavoriteVersions } from "./useFavoriteVersions";
 import {
+  countFavoritesByVersion,
   favoriteVersionKey,
   matchesFavoriteVersion,
   type FavoriteVersionFilter,
@@ -35,9 +36,17 @@ export function useProfileFavoriteVersionFilter(
     [userFavorites],
   );
 
-  const { versionsByKey: favoriteVersions, loading: favoriteVersionsLoading } = useFavoriteVersions(
-    favoriteVersionTargets,
-    versionFilter !== "all",
+  // Se resuelve siempre (una sola llamada en lote) para poder mostrar cuántos favoritos hay por versión.
+  const {
+    versionsByKey: favoriteVersions,
+    loading: favoriteVersionsLoading,
+    unresolvedCount: favoriteVersionsUnresolved,
+    keys: favoriteVersionKeys,
+  } = useFavoriteVersions(favoriteVersionTargets, favoriteVersionTargets.length > 0);
+
+  const favoriteVersionCounts = React.useMemo(
+    () => countFavoritesByVersion(favoriteVersionKeys, favoriteVersions),
+    [favoriteVersionKeys, favoriteVersions],
   );
 
   const filteredUserFavorites = React.useMemo(
@@ -56,5 +65,7 @@ export function useProfileFavoriteVersionFilter(
     setVersionFilter,
     filteredUserFavorites,
     favoriteVersionsLoading,
+    favoriteVersionsUnresolved,
+    favoriteVersionCounts,
   };
 }

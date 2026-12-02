@@ -44,7 +44,8 @@ export function useCommunityProfileOwnFavorites(privateFavorites: ProfileFavorit
     [modFavorites, versionsByKey, versionFilter],
   );
 
-  const listFavorites = favoritesExpanded ? visibleFavorites : visibleFavorites.slice(0, 4);
+  // Con un filtro de versión activo se muestran todos los resultados.
+  const listFavorites = favoritesExpanded || versionFilter !== "all" ? visibleFavorites : visibleFavorites.slice(0, 4);
 
   return {
     modFavorites,

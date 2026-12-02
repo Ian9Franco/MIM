@@ -98,6 +98,8 @@ export function ProfileTab({
     setVersionFilter,
     filteredUserFavorites,
     favoriteVersionsLoading,
+    favoriteVersionsUnresolved,
+    favoriteVersionCounts,
   } = useProfileFavoriteVersionFilter(userFavorites, sortedUserFavorites, favoriteFilter, recentUpdates);
 
   const latestDraft = React.useMemo(
@@ -312,6 +314,9 @@ export function ProfileTab({
             versionFilter={versionFilter}
             onVersionFilterChange={setVersionFilter}
             versionsLoading={favoriteVersionsLoading}
+            versionsUnresolved={favoriteVersionsUnresolved}
+            versionCounts={favoriteVersionCounts}
+            totalFavorites={userFavorites.length}
           />
           </div>
 

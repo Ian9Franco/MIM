@@ -1,7 +1,10 @@
 /**
  * Núcleo compartido: compatibilidad de versiones de Minecraft para favoritos (hub + desktop).
- * Las API keys permanecen en el servidor; cada superficie inyecta adaptadores de fetch.
+ * Las API keys permanecen en el servidor: el cliente solo llama a `/api/favorites/game-versions`.
  */
+
+import { fetchJsonWithRetry } from "@/lib/core/fetchJsonWithRetry";
+import { isAllowedCurseForgeProjectId, isAllowedModrinthProjectId } from "./gameVersionsQuerySchema";
 
 export const FAVORITE_VERSION_OPTIONS = ["1.21.1", "1.20.1"] as const;
 export type FavoriteVersionFilter = "all" | (typeof FAVORITE_VERSION_OPTIONS)[number];
@@ -18,11 +21,6 @@ export const globalFavoriteVersionsCache: Record<string, CachedVersions> = {};
 export interface FavoriteVersionTarget {
   projectId: string;
   source?: string;
-}
-
-export interface FavoriteVersionFetchAdapters {
-  fetchModrinthVersions: (ids: string[]) => Promise<Record<string, string[]>>;
-  fetchCurseForgeVersions: (projectId: string) => Promise<string[] | null>;
 }
 
 export function favoriteVersionKey(source: string | undefined, projectId: string): string {
@@ -59,40 +57,72 @@ export function toStringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
-export async function resolveFavoriteGameVersionsWithAdapters(
+const BATCH_SIZE = 100;
+const CLIENT_FETCH_TIMEOUT_MS = 30_000;
+
+async function fetchVersionsBatch(modrinth: string[], curseforge: string[]): Promise<Record<string, string[]>> {
+  const params = new URLSearchParams();
+  const safeModrinth = modrinth.filter(isAllowedModrinthProjectId);
+  const safeCurseforge = curseforge.filter(isAllowedCurseForgeProjectId);
+  if (safeModrinth.length) params.set("modrinth", safeModrinth.join(","));
+  if (safeCurseforge.length) params.set("curseforge", safeCurseforge.join(","));
+  const path = `/api/favorites/game-versions?${params.toString()}`;
+  const result = await fetchJsonWithRetry<{ versions?: Record<string, unknown> }>(path, {
+    signal: AbortSignal.timeout(CLIENT_FETCH_TIMEOUT_MS),
+    retries: 1,
+  });
+  if (!result.ok) {
+    console.error("Error resolving favorite versions:", result.error);
+    return {};
+  }
+  const out: Record<string, string[]> = {};
+  for (const [key, value] of Object.entries(result.data.versions ?? {})) out[key] = toStringArray(value);
+  return out;
+}
+
+/**
+ * Resuelve las versiones compatibles con una sola ida y vuelta a `/api/favorites/game-versions`
+ * (por lotes de 100 por plataforma). Los proyectos que el servidor no pudo resolver quedan fuera.
+ */
+export async function resolveFavoriteGameVersions(
   targets: FavoriteVersionTarget[],
-  adapters: FavoriteVersionFetchAdapters,
 ): Promise<Record<string, string[]>> {
   const result = getCachedFavoriteVersions(targets);
   const pending = targets.filter(
     (target) => isResolvableFavorite(target) && !result[favoriteVersionKey(target.source, target.projectId)],
   );
-
   const modrinthIds = Array.from(new Set(pending.filter((t) => t.source !== "curseforge").map((t) => t.projectId)));
-  if (modrinthIds.length > 0) {
-    const resolved = await adapters.fetchModrinthVersions(modrinthIds);
+  const curseForgeIds = Array.from(new Set(pending.filter((t) => t.source === "curseforge").map((t) => t.projectId)));
+
+  const batches: Array<Promise<Record<string, string[]>>> = [];
+  const rounds = Math.max(Math.ceil(modrinthIds.length / BATCH_SIZE), Math.ceil(curseForgeIds.length / BATCH_SIZE));
+  for (let round = 0; round < rounds; round++) {
+    const from = round * BATCH_SIZE;
+    batches.push(
+      fetchVersionsBatch(modrinthIds.slice(from, from + BATCH_SIZE), curseForgeIds.slice(from, from + BATCH_SIZE)),
+    );
+  }
+  for (const resolved of await Promise.all(batches)) {
     for (const [key, versions] of Object.entries(resolved)) {
       writeCached(key, versions);
       result[key] = versions;
     }
   }
-
-  const curseForgeIds = Array.from(new Set(pending.filter((t) => t.source === "curseforge").map((t) => t.projectId)));
-  let cursor = 0;
-  const worker = async () => {
-    while (cursor < curseForgeIds.length) {
-      const projectId = curseForgeIds[cursor++];
-      if (!projectId) continue;
-      const versions = await adapters.fetchCurseForgeVersions(projectId);
-      if (!versions) continue;
-      const key = favoriteVersionKey("curseforge", projectId);
-      writeCached(key, versions);
-      result[key] = versions;
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(3, curseForgeIds.length) }, worker));
-
   return result;
+}
+
+/** Cuántos favoritos son compatibles con cada versión del filtro (los sin resolver no cuentan). */
+export function countFavoritesByVersion(
+  keys: string[],
+  versionsByKey: Record<string, string[]>,
+): Record<(typeof FAVORITE_VERSION_OPTIONS)[number], number> {
+  const counts = { "1.21.1": 0, "1.20.1": 0 };
+  for (const key of keys) {
+    for (const option of FAVORITE_VERSION_OPTIONS) {
+      if (versionsByKey[key]?.includes(option)) counts[option] += 1;
+    }
+  }
+  return counts;
 }
 
 export function matchesFavoriteVersion(versions: string[] | undefined, filter: FavoriteVersionFilter): boolean {

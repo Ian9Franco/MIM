@@ -9,6 +9,14 @@ import { DefaultModIcon } from "../DefaultModIcon";
 import { CollectionsSkeleton } from "../FomoSkeletons";
 import type { FomoFavoriteItem, FomoFollowedAuthor } from "../../types/fomo";
 import type { Fn } from "../../types/fn";
+import { useFavoriteVersions } from "../../hooks/useFavoriteVersions";
+import { ProfileFavoriteVersionChips } from "../profile/ProfileFavoriteVersionChips";
+import {
+  countFavoritesByVersion,
+  favoriteVersionKey,
+  matchesFavoriteVersion,
+  type FavoriteVersionFilter,
+} from "../../lib/favoriteVersions";
 
 interface Props {
   activeCollection: CollectionItem | null;
@@ -55,6 +63,7 @@ export function CollectionsTab(p: Props) {
   const [archiveYear, setArchiveYear] = useState("Todos");
   const [savedView, setSavedView] = useState<"favorites" | "authors">("favorites");
   const [savedQuery, setSavedQuery] = useState("");
+  const [savedVersion, setSavedVersion] = useState<FavoriteVersionFilter>("all");
   const [detailQuery, setDetailQuery] = useState("");
   const [detailType, setDetailType] = useState("all");
   const [detailVersion, setDetailVersion] = useState("all");
@@ -64,7 +73,10 @@ export function CollectionsTab(p: Props) {
   const current = p.modrinthFeatured[0], recent = p.modrinthFeatured.slice(1, 5), archive = p.modrinthFeatured.slice(5);
   const years = useMemo(() => Array.from(new Set(archive.map(yearOf))), [archive]);
   const visibleArchive = useMemo(() => archive.filter(c => `${c.name} ${c.description || ""}`.toLowerCase().includes(archiveQuery.toLowerCase()) && (archiveYear === "Todos" || yearOf(c) === archiveYear)), [archive, archiveQuery, archiveYear]);
-  const savedMods = useMemo(() => favorites.map(toMod).filter(m => `${m.title} ${m.author}`.toLowerCase().includes(savedQuery.toLowerCase())), [favorites, savedQuery]);
+  const savedTargets = useMemo(() => favorites.map(m => ({ projectId: String(m.mod_id || m.project_id || m.id || ""), source: String(m.platform || m.source || "modrinth") })), [favorites]);
+  const { versionsByKey: savedVersions, loading: savedVersionsLoading, unresolvedCount: savedUnresolved, keys: savedKeys } = useFavoriteVersions(savedTargets, view === "saved" && savedTargets.length > 0);
+  const savedCounts = useMemo(() => countFavoritesByVersion(savedKeys, savedVersions), [savedKeys, savedVersions]);
+  const savedMods = useMemo(() => favorites.map(toMod).filter(m => `${m.title} ${m.author}`.toLowerCase().includes(savedQuery.toLowerCase()) && matchesFavoriteVersion(savedVersions[favoriteVersionKey(m._source, m.projectId)], savedVersion)), [favorites, savedQuery, savedVersion, savedVersions]);
   const detailMeta = useMemo(() => {
     const rows = p.activeCollectionMods as Array<ModHit & { versions?: string[]; game_versions?: string[]; loaders?: string[]; loader?: string }>;
     return {
@@ -108,7 +120,7 @@ export function CollectionsTab(p: Props) {
 
           {view === "saved" && <motion.section key="saved" initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }} className="space-y-4">
             <div><Title eyebrow="Tu biblioteca" title="Guardados para construir" /><div className="mt-2 grid grid-cols-2 gap-2"><Summary active={savedView === "favorites"} icon={<Bookmark className="h-4 w-4" />} count={favorites.length} label="Proyectos" click={() => { setSavedView("favorites"); }} /><Summary active={savedView === "authors"} icon={<UserCheck className="h-4 w-4" />} count={authors.length} label="Autores" click={() => { setSavedView("authors"); }} /></div></div>
-            {savedView === "favorites" ? <><SearchBox value={savedQuery} setValue={setSavedQuery} placeholder="Buscar proyecto o autor..." /><div className="space-y-2">{savedMods.map(m => <div key={`${m._source}:${m.projectId}`} className="mim-collection-card flex items-center gap-3 rounded-2xl border border-border bg-surface/75 p-3"><Thumb src={m.iconUrl} fallback={<DefaultModIcon platform={m._source} />} /><div className="min-w-0 flex-1"><p className="truncate text-[11px] font-bold text-white">{m.title}</p><p className="mt-1 truncate text-[8px] capitalize text-white/40">{m.author} · {m._source}</p></div><button type="button" onClick={() => { p.handleOpenModDetails(m); }} className="mim-control-3d h-8 rounded-lg border border-border px-2 text-[8px] font-bold text-white/60">Ver</button>{p.onAddToDraft && <button type="button" onClick={() => { p.onAddToDraft?.(m); }} aria-label={`Añadir ${m.title} a un draft`} className="mim-control-3d flex h-8 w-8 items-center justify-center rounded-lg border border-border text-white/60"><Plus className="h-3.5 w-3.5" /></button>}</div>)}{!savedMods.length && <Empty icon={<Bookmark className="h-9 w-9" />} title="Sin resultados" text="Guardá proyectos desde Explorar o Detalles." />}</div></> : <div className="grid grid-cols-2 gap-2">{authors.map((a, idx) => <button key={String(a.id ?? `${a.platform ?? "modrinth"}:${a.author_name ?? a.name ?? idx}`)} type="button" onClick={() => { p.onSearchAuthor?.(String(a.author_name ?? a.name ?? ""), String(a.platform ?? "modrinth")); }} className="mim-collection-card flex min-w-0 items-center gap-2.5 rounded-2xl border border-border bg-surface/75 p-3 text-left"><Thumb src={(a.icon_url ?? a.iconUrl ?? a.avatar_url) as string | null | undefined} fallback={<span className="text-[9px] font-black uppercase text-white/40">{String(a.author_name ?? a.name ?? "AU").slice(0, 2)}</span>} small /><div className="min-w-0"><p className="truncate text-[10px] font-bold text-white">{String(a.author_name ?? a.name ?? "Autor")}</p><p className="mt-1 text-[7px] uppercase text-white/35">{String(a.platform ?? "modrinth")}</p></div></button>)}{!authors.length && <div className="col-span-2"><Empty icon={<UserCheck className="h-9 w-9" />} title="Todavía no seguís autores" text="Podés seguirlos desde los detalles." /></div>}</div>}
+            {savedView === "favorites" ? <><SearchBox value={savedQuery} setValue={setSavedQuery} placeholder="Buscar proyecto o autor..." /><ProfileFavoriteVersionChips versionFilter={savedVersion} onVersionFilterChange={setSavedVersion} counts={savedCounts} total={favorites.length} loading={savedVersionsLoading} unresolvedCount={savedUnresolved} /><div className="space-y-2">{savedMods.map(m => <div key={`${m._source}:${m.projectId}`} className="mim-collection-card flex items-center gap-3 rounded-2xl border border-border bg-surface/75 p-3"><Thumb src={m.iconUrl} fallback={<DefaultModIcon platform={m._source} />} /><div className="min-w-0 flex-1"><p className="truncate text-[11px] font-bold text-white">{m.title}</p><p className="mt-1 truncate text-[8px] capitalize text-white/40">{m.author} · {m._source}</p></div><button type="button" onClick={() => { p.handleOpenModDetails(m); }} className="mim-control-3d h-8 rounded-lg border border-border px-2 text-[8px] font-bold text-white/60">Ver</button>{p.onAddToDraft && <button type="button" onClick={() => { p.onAddToDraft?.(m); }} aria-label={`Añadir ${m.title} a un draft`} className="mim-control-3d flex h-8 w-8 items-center justify-center rounded-lg border border-border text-white/60"><Plus className="h-3.5 w-3.5" /></button>}</div>)}{!savedMods.length && !(savedVersion !== "all" && savedVersionsLoading) && <Empty icon={<Bookmark className="h-9 w-9" />} title="Sin resultados" text={savedVersion !== "all" ? `Ningún guardado es compatible con ${savedVersion}.` : "Guardá proyectos desde Explorar o Detalles."} />}</div></> : <div className="grid grid-cols-2 gap-2">{authors.map((a, idx) => <button key={String(a.id ?? `${a.platform ?? "modrinth"}:${a.author_name ?? a.name ?? idx}`)} type="button" onClick={() => { p.onSearchAuthor?.(String(a.author_name ?? a.name ?? ""), String(a.platform ?? "modrinth")); }} className="mim-collection-card flex min-w-0 items-center gap-2.5 rounded-2xl border border-border bg-surface/75 p-3 text-left"><Thumb src={(a.icon_url ?? a.iconUrl ?? a.avatar_url) as string | null | undefined} fallback={<span className="text-[9px] font-black uppercase text-white/40">{String(a.author_name ?? a.name ?? "AU").slice(0, 2)}</span>} small /><div className="min-w-0"><p className="truncate text-[10px] font-bold text-white">{String(a.author_name ?? a.name ?? "Autor")}</p><p className="mt-1 text-[7px] uppercase text-white/35">{String(a.platform ?? "modrinth")}</p></div></button>)}{!authors.length && <div className="col-span-2"><Empty icon={<UserCheck className="h-9 w-9" />} title="Todavía no seguís autores" text="Podés seguirlos desde los detalles." /></div>}</div>}
           </motion.section>}
         </AnimatePresence>
       </motion.div> : <motion.div key="detail" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }} className="flex min-h-0 flex-1 flex-col">

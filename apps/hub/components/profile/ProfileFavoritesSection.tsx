@@ -24,6 +24,9 @@ interface ProfileFavoritesSectionProps {
   versionFilter: FavoriteVersionFilter;
   onVersionFilterChange: (filter: FavoriteVersionFilter) => void;
   versionsLoading: boolean;
+  versionsUnresolved: number;
+  versionCounts: Partial<Record<"1.21.1" | "1.20.1", number>>;
+  totalFavorites: number;
 }
 
 export function ProfileFavoritesSection({
@@ -38,8 +41,12 @@ export function ProfileFavoritesSection({
   versionFilter,
   onVersionFilterChange,
   versionsLoading,
+  versionsUnresolved,
+  versionCounts,
+  totalFavorites,
 }: ProfileFavoritesSectionProps) {
-  const visibleFavorites = expanded ? sortedUserFavorites : sortedUserFavorites.slice(0, 3);
+  // Con un filtro de versión activo se muestran todos los resultados: solo ver 3 hacía que el filtro pareciera no hacer nada.
+  const visibleFavorites = expanded || versionFilter !== "all" ? sortedUserFavorites : sortedUserFavorites.slice(0, 3);
   return (
     <motion.section
       variants={{ hidden: { opacity: 0, y: 12 }, visible: { opacity: 1, y: 0 } }}
@@ -61,8 +68,15 @@ export function ProfileFavoritesSection({
           </button>
         ))}
       </div>
-      <ProfileFavoriteVersionChips versionFilter={versionFilter} onVersionFilterChange={onVersionFilterChange} />
-      {loadingUserData || versionsLoading ? (
+      <ProfileFavoriteVersionChips
+        versionFilter={versionFilter}
+        onVersionFilterChange={onVersionFilterChange}
+        counts={versionCounts}
+        total={totalFavorites}
+        loading={versionsLoading}
+        unresolvedCount={versionsUnresolved}
+      />
+      {loadingUserData || (versionFilter !== "all" && versionsLoading) ? (
         <div className="py-6 flex items-center justify-center">
           <Loader2 className="w-5 h-5 text-emerald-400 animate-spin" />
         </div>

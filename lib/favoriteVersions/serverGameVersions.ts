@@ -21,6 +21,25 @@ function chunks<T>(items: T[], size: number): T[][] {
   return out;
 }
 
+function extractCurseForgeGameVersions(mod: CurseForgeBatchMod): string[] {
+  const versions = new Set<string>();
+  for (const index of mod.latestFilesIndexes ?? []) {
+    if (index.gameVersion && MC_VERSION.test(index.gameVersion)) versions.add(index.gameVersion);
+  }
+  for (const file of mod.latestFiles ?? []) {
+    for (const version of file.gameVersions ?? []) if (MC_VERSION.test(version)) versions.add(version);
+  }
+  return Array.from(versions);
+}
+
+function mapCurseForgeBatch(payload: { data?: CurseForgeBatchMod[] }): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const mod of payload.data ?? []) {
+    out[`curseforge:${mod.id}`] = extractCurseForgeGameVersions(mod);
+  }
+  return out;
+}
+
 export interface FavoriteGameVersionsQuery {
   modrinth: string[];
   curseforge: string[];
@@ -74,16 +93,7 @@ async function curseForgeVersions(ids: string[], apiKey: string): Promise<Record
       });
       if (!res.ok) return;
       const payload = (await res.json()) as { data?: CurseForgeBatchMod[] };
-      for (const mod of payload.data ?? []) {
-        const versions = new Set<string>();
-        for (const index of mod.latestFilesIndexes ?? []) {
-          if (index.gameVersion && MC_VERSION.test(index.gameVersion)) versions.add(index.gameVersion);
-        }
-        for (const file of mod.latestFiles ?? []) {
-          for (const version of file.gameVersions ?? []) if (MC_VERSION.test(version)) versions.add(version);
-        }
-        out[`curseforge:${mod.id}`] = Array.from(versions);
-      }
+      Object.assign(out, mapCurseForgeBatch(payload));
     }),
   );
   return out;

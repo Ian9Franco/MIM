@@ -43,6 +43,8 @@ export function createUseFavoriteVersions(resolveFavoriteGameVersions: ResolveFn
     }, [enabled, targets, keys]);
 
     const loading = enabled && keys.some((key) => !settledKeys[key]);
-    return { versionsByKey, loading };
+    // Favoritos que el servidor no pudo resolver: solo aparecen bajo "Todas".
+    const unresolvedCount = enabled && !loading ? keys.filter((key) => !versionsByKey[key]).length : 0;
+    return { versionsByKey, loading, unresolvedCount, keys };
   };
 }

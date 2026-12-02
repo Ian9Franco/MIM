@@ -28,3 +28,15 @@ export const favoriteGameVersionsQuerySchema = z.object({
     .optional()
     .transform((value) => splitIdList(value, isAllowedCurseForgeProjectId)),
 });
+
+const idArray = (validate: (id: string) => boolean) =>
+  z
+    .array(z.string().trim().min(1))
+    .max(MAX_IDS)
+    .transform((ids) => Array.from(new Set(ids.filter(validate))));
+
+/** Cuerpo POST: ids ya validados (sin concatenar query strings en el cliente). */
+export const favoriteGameVersionsBodySchema = z.object({
+  modrinth: idArray(isAllowedModrinthProjectId).default([]),
+  curseforge: idArray(isAllowedCurseForgeProjectId).default([]),
+});

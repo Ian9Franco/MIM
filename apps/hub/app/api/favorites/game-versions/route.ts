@@ -1,28 +1,24 @@
-import { NextResponse } from "next/server";
 import { withApiGuard } from "@/lib/apiGuard";
 import { getClientIp } from "@/lib/rateLimiter";
-import { favoriteGameVersionsQuerySchema } from "@/lib/favoriteVersions/gameVersionsQuerySchema";
+import {
+  favoriteGameVersionsBodySchema,
+  favoriteGameVersionsQuerySchema,
+} from "@/lib/favoriteVersions/gameVersionsQuerySchema";
 import { hubFavoriteVersionsUpstream } from "@/lib/favoriteGameVersionsUpstream";
-import { resolveFavoriteGameVersionsUpstream } from "@/lib/favoriteVersions/serverGameVersions";
+import { respondFavoriteGameVersions } from "@/lib/favoriteVersions/respondGameVersions";
 
-const querySchema = favoriteGameVersionsQuerySchema;
+const rateLimit = {
+  windowMs: 60 * 1000,
+  maxRequests: 30,
+  customIdentifier: (request: Request) => `favorite-game-versions:${getClientIp(request)}`,
+};
 
-/**
- * GET /api/favorites/game-versions?modrinth=a,b&curseforge=1,2
- */
-export const GET = withApiGuard(
-  {
-    rateLimit: {
-      windowMs: 60 * 1000,
-      maxRequests: 30,
-      customIdentifier: (request) => `favorite-game-versions:${getClientIp(request)}`,
-    },
-    querySchema,
-  },
-  async ({ query }) => {
-    const versions = await resolveFavoriteGameVersionsUpstream(query, hubFavoriteVersionsUpstream());
-    return NextResponse.json({ versions });
-  },
+export const GET = withApiGuard({ rateLimit, querySchema: favoriteGameVersionsQuerySchema }, async ({ query }) =>
+  respondFavoriteGameVersions(query, hubFavoriteVersionsUpstream()),
+);
+
+export const POST = withApiGuard({ rateLimit, bodySchema: favoriteGameVersionsBodySchema }, async ({ body }) =>
+  respondFavoriteGameVersions(body, hubFavoriteVersionsUpstream()),
 );
 
 export const dynamic = "force-dynamic";

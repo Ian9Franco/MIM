@@ -3,7 +3,6 @@
  * Las API keys permanecen en el servidor: el cliente solo llama a `/api/favorites/game-versions`.
  */
 
-import { fetchJsonWithRetry } from "@/lib/core/fetchJsonWithRetry";
 import { isAllowedCurseForgeProjectId, isAllowedModrinthProjectId } from "./gameVersionsQuerySchema";
 
 export const FAVORITE_VERSION_OPTIONS = ["1.21.1", "1.20.1"] as const;
@@ -61,23 +60,25 @@ const BATCH_SIZE = 100;
 const CLIENT_FETCH_TIMEOUT_MS = 30_000;
 
 async function fetchVersionsBatch(modrinth: string[], curseforge: string[]): Promise<Record<string, string[]>> {
-  const params = new URLSearchParams();
   const safeModrinth = modrinth.filter(isAllowedModrinthProjectId);
   const safeCurseforge = curseforge.filter(isAllowedCurseForgeProjectId);
-  if (safeModrinth.length) params.set("modrinth", safeModrinth.join(","));
-  if (safeCurseforge.length) params.set("curseforge", safeCurseforge.join(","));
-  const path = `/api/favorites/game-versions?${params.toString()}`;
-  const result = await fetchJsonWithRetry<{ versions?: Record<string, unknown> }>(path, {
-    signal: AbortSignal.timeout(CLIENT_FETCH_TIMEOUT_MS),
-    retries: 1,
-  });
-  if (!result.ok) {
-    console.error("Error resolving favorite versions:", result.error);
+  if (!safeModrinth.length && !safeCurseforge.length) return {};
+  try {
+    const res = await fetch("/api/favorites/game-versions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ modrinth: safeModrinth, curseforge: safeCurseforge }),
+      signal: AbortSignal.timeout(CLIENT_FETCH_TIMEOUT_MS),
+    });
+    if (!res.ok) return {};
+    const payload = (await res.json()) as { versions?: Record<string, unknown> };
+    const out: Record<string, string[]> = {};
+    for (const [key, value] of Object.entries(payload.versions ?? {})) out[key] = toStringArray(value);
+    return out;
+  } catch (err) {
+    console.error("Error resolving favorite versions:", err);
     return {};
   }
-  const out: Record<string, string[]> = {};
-  for (const [key, value] of Object.entries(result.data.versions ?? {})) out[key] = toStringArray(value);
-  return out;
 }
 
 /**

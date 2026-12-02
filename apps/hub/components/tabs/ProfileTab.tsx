@@ -16,6 +16,7 @@ import {
   globalRecentUpdatesFetchedAt,
 } from "../profile/utils";
 import { useProfileVault } from "../profile/useProfileVault";
+import { useProfileFavoriteVersionFilter } from "../../hooks/useProfileFavoriteVersionFilter";
 import { ProfileAuthForm } from "../profile/ProfileAuthForm";
 import { ProfileHeader } from "../profile/ProfileHeader";
 import { ProfileDraftsSection } from "../profile/ProfileDraftsSection";
@@ -92,15 +93,12 @@ export function ProfileTab({
     });
   }, [userFavorites, recentUpdates]);
 
-  const filteredUserFavorites = React.useMemo(
-    () => favoriteFilter === "all"
-      ? sortedUserFavorites
-      : sortedUserFavorites.filter((item) => {
-          const id = String(item.mod_id ?? item.project_id ?? item.projectId ?? item.id ?? "");
-          return recentUpdates[projectUpdateKey(item.platform ?? item.source ?? "modrinth", id)];
-        }),
-    [favoriteFilter, recentUpdates, sortedUserFavorites]
-  );
+  const {
+    versionFilter,
+    setVersionFilter,
+    filteredUserFavorites,
+    favoriteVersionsLoading,
+  } = useProfileFavoriteVersionFilter(userFavorites, sortedUserFavorites, favoriteFilter, recentUpdates);
 
   const latestDraft = React.useMemo(
     () => mineDrafts.reduce<HomeDraft | null>((latest, draft) => {
@@ -311,6 +309,9 @@ export function ProfileTab({
             onToggleExpanded={() => setExpandedSections((current) => ({ ...current, favorites: !current.favorites }))}
             filter={favoriteFilter}
             onFilterChange={setFavoriteFilter}
+            versionFilter={versionFilter}
+            onVersionFilterChange={setVersionFilter}
+            versionsLoading={favoriteVersionsLoading}
           />
           </div>
 

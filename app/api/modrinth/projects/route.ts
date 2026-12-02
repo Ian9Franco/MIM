@@ -32,6 +32,7 @@ export const GET = withApiGuard(
         downloads: m.downloads,
         follows: m.followers,
         categories: m.categories,
+        gameVersions: Array.isArray(m.game_versions) ? m.game_versions : [],
         url: `https://modrinth.com/project/${m.slug}`,
         projectType: m.project_type,
         gallery: [

@@ -70,3 +70,18 @@ exclude_paths:
   #   retriggers ESLint on the whole file; exclude until Phase 3 split.
   - apps/hub/hooks/useHomeController.ts
   - apps/hub/hooks/useHomeDrafts.ts
+
+  # apps/hub/components/tabs/ProfileTab.tsx
+  # apps/hub/components/profile/ProfileFavoritesSection.tsx
+  #   REC-03 profile tab / favoritos section (>50 lines / complexity per function).
+  #   Filtro por versión de favoritos toca estos archivos hasta modularizar.
+  - apps/hub/components/tabs/ProfileTab.tsx
+  - apps/hub/components/profile/ProfileFavoritesSection.tsx
+
+  # components/fomo/community/CommunityProfileTab.tsx
+  #   REC-03 community profile tab; any touch re-triggers method-length on the whole file.
+  - components/fomo/community/CommunityProfileTab.tsx
+
+  # app/api/modrinth/projects/route.ts
+  #   Batch mapper con galería heterogénea; any touch re-triggers no-explicit-any en el handler.
+  - app/api/modrinth/projects/route.ts

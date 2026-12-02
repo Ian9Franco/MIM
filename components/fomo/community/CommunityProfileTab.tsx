@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/core/supabaseClient";
 import { mimDB } from "@/lib/storage/indexeddb";
+import { CommunityProfileOwnFavorites } from "./CommunityProfileOwnFavorites";
 import type { SharedFavorite } from "./CommunityModPool";
 
 interface CommunityProfileTabProps {
@@ -271,6 +272,15 @@ export function CommunityProfileTab({
           </div>
         </section>
       )}
+
+      <CommunityProfileOwnFavorites
+        privateFavorites={privateFavorites}
+        isModern={isModern}
+        textMuted={textMuted}
+        textMain={textMain}
+        borderCls={borderCls}
+        onOpenProjectDetails={onOpenProjectDetails}
+      />
 
       {/* Compartidos propios */}
       {ownShares.length > 0 && (

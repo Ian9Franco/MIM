@@ -1,0 +1,103 @@
+const MODRINTH_API = "https://api.modrinth.com/v2";
+const CURSEFORGE_API = "https://api.curseforge.com/v1";
+const CHUNK = 50;
+const MC_VERSION = /^\d+(?:\.\d+){1,3}$/;
+const UPSTREAM_TIMEOUT_MS = 25_000;
+
+interface ModrinthProject {
+  id?: string;
+  game_versions?: unknown;
+}
+
+interface CurseForgeBatchMod {
+  id: number;
+  latestFilesIndexes?: Array<{ gameVersion?: string }>;
+  latestFiles?: Array<{ gameVersions?: string[] }>;
+}
+
+function chunks<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+export interface FavoriteGameVersionsQuery {
+  modrinth: string[];
+  curseforge: string[];
+}
+
+export interface FavoriteGameVersionsUpstreamOptions {
+  modrinthHeaders: Record<string, string>;
+  modrinthRequestInit?: Omit<RequestInit, "headers" | "signal">;
+  curseforgeApiKey: string | null;
+}
+
+async function modrinthVersions(
+  ids: string[],
+  headers: Record<string, string>,
+  extraInit?: Omit<RequestInit, "headers" | "signal">,
+): Promise<Record<string, string[]>> {
+  const out: Record<string, string[]> = {};
+  const signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
+  await Promise.all(
+    chunks(ids, CHUNK).map(async (chunk) => {
+      const res = await fetch(`${MODRINTH_API}/projects?ids=${encodeURIComponent(JSON.stringify(chunk))}`, {
+        ...extraInit,
+        headers,
+        signal,
+      });
+      if (!res.ok) return;
+      const projects = (await res.json()) as ModrinthProject[];
+      for (const project of Array.isArray(projects) ? projects : []) {
+        if (!project?.id || !Array.isArray(project.game_versions)) continue;
+        out[`modrinth:${project.id}`] = project.game_versions.filter((v): v is string => typeof v === "string");
+      }
+    }),
+  );
+  return out;
+}
+
+async function curseForgeVersions(ids: string[], apiKey: string): Promise<Record<string, string[]>> {
+  const out: Record<string, string[]> = {};
+  const signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
+  const numericIds = ids.filter((id) => /^\d+$/.test(id)).map(Number);
+  await Promise.all(
+    chunks(numericIds, CHUNK).map(async (modIds) => {
+      const res = await fetch(`${CURSEFORGE_API}/mods`, {
+        method: "POST",
+        headers: { Accept: "application/json", "Content-Type": "application/json", "x-api-key": apiKey },
+        body: JSON.stringify({ modIds }),
+        signal,
+      });
+      if (!res.ok) return;
+      const payload = (await res.json()) as { data?: CurseForgeBatchMod[] };
+      for (const mod of payload.data ?? []) {
+        const versions = new Set<string>();
+        for (const index of mod.latestFilesIndexes ?? []) {
+          if (index.gameVersion && MC_VERSION.test(index.gameVersion)) versions.add(index.gameVersion);
+        }
+        for (const file of mod.latestFiles ?? []) {
+          for (const version of file.gameVersions ?? []) if (MC_VERSION.test(version)) versions.add(version);
+        }
+        out[`curseforge:${mod.id}`] = Array.from(versions);
+      }
+    }),
+  );
+  return out;
+}
+
+/** Resuelve versiones compatibles upstream (Modrinth + CurseForge) para una query validada. */
+export async function resolveFavoriteGameVersionsUpstream(
+  query: FavoriteGameVersionsQuery,
+  options: FavoriteGameVersionsUpstreamOptions,
+): Promise<Record<string, string[]>> {
+  const [modrinth, curseforge] = await Promise.all([
+    query.modrinth.length
+      ? modrinthVersions(query.modrinth, options.modrinthHeaders, options.modrinthRequestInit).catch(() => ({}))
+      : Promise.resolve({}),
+    query.curseforge.length && options.curseforgeApiKey
+      ? curseForgeVersions(query.curseforge, options.curseforgeApiKey).catch(() => ({}))
+      : Promise.resolve({}),
+  ]);
+  return { ...modrinth, ...curseforge };
+}

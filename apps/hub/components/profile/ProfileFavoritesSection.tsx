@@ -4,6 +4,7 @@ import React from "react";
 import { motion } from "framer-motion";
 import { Check, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import type { ModHit } from "../SpotlightMarquees";
+import { FAVORITE_VERSION_OPTIONS, type FavoriteVersionFilter } from "../../lib/favoriteVersions";
 import {
   readFavoriteMeta,
   projectUpdateKey,
@@ -19,6 +20,9 @@ interface ProfileFavoritesSectionProps {
   onToggleExpanded: () => void;
   filter: "all" | "updated";
   onFilterChange: (filter: "all" | "updated") => void;
+  versionFilter: FavoriteVersionFilter;
+  onVersionFilterChange: (filter: FavoriteVersionFilter) => void;
+  versionsLoading: boolean;
 }
 
 export function ProfileFavoritesSection({
@@ -30,6 +34,9 @@ export function ProfileFavoritesSection({
   onToggleExpanded,
   filter,
   onFilterChange,
+  versionFilter,
+  onVersionFilterChange,
+  versionsLoading,
 }: ProfileFavoritesSectionProps) {
   const visibleFavorites = expanded ? sortedUserFavorites : sortedUserFavorites.slice(0, 3);
   return (
@@ -53,7 +60,14 @@ export function ProfileFavoritesSection({
           </button>
         ))}
       </div>
-      {loadingUserData ? (
+      <div className="inline-flex w-fit rounded-xl border border-border bg-surface/70 p-0.5" role="group" aria-label="Filtrar favoritos por versión">
+        {(["all", ...FAVORITE_VERSION_OPTIONS] as const).map((value) => (
+          <button key={value} type="button" aria-pressed={versionFilter === value} onClick={() => onVersionFilterChange(value)} className={`rounded-lg px-3 py-1 text-[9px] font-bold transition-all ${versionFilter === value ? "mim-control-3d-active bg-orange-500/15 text-orange-400" : "text-white/40"}`}>
+            {value === "all" ? "Todas" : value}
+          </button>
+        ))}
+      </div>
+      {loadingUserData || versionsLoading ? (
         <div className="py-6 flex items-center justify-center">
           <Loader2 className="w-5 h-5 text-emerald-400 animate-spin" />
         </div>
@@ -125,7 +139,13 @@ export function ProfileFavoritesSection({
         </div>
       ) : (
         <div className="bg-white/[0.02] border border-dashed border-white/[0.08] rounded-2xl p-6 text-center">
-          <p className="text-xs text-white/40">No guardaste ningún mod favorito todavía.</p>
+          <p className="text-xs text-white/40">
+            {versionFilter !== "all"
+              ? `Ningún favorito es compatible con ${versionFilter}.`
+              : filter === "updated"
+                ? "Ningún favorito se actualizó en el último mes."
+                : "No guardaste ningún mod favorito todavía."}
+          </p>
         </div>
       )}
     </motion.section>

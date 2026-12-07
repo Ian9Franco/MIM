@@ -12,8 +12,10 @@ import {
   DiscoverPagination,
   DiscoverModCard,
   DiscoverBulkDraftBar,
+  DiscoverThresholdControls,
   type DiscoverSourceType,
 } from "./discover";
+import type { DiscoverThresholdPresetId } from "./discover/discoverConstants";
 
 export interface DiscoverTabProps {
   discoverQuery: string;
@@ -30,6 +32,13 @@ export interface DiscoverTabProps {
   setDiscoverCategory: (v: string[]) => void;
   discoverSort: string;
   setDiscoverSort: (v: string) => void;
+  discoverMinDownloads: number;
+  setDiscoverMinDownloads: (v: number) => void;
+  discoverMaxDaysSinceUpdate: number;
+  setDiscoverMaxDaysSinceUpdate: (v: number) => void;
+  discoverThresholdPreset: DiscoverThresholdPresetId | null;
+  applyDiscoverThresholdPreset: (preset: DiscoverThresholdPresetId) => void;
+  resetDiscoverThresholds: () => void;
   discoverResults: ModHit[];
   discoverLoading: boolean;
   discoverPage: number;
@@ -60,6 +69,9 @@ export function DiscoverTab({
   discoverResults, discoverLoading, discoverPage, discoverTotal,
   setDiscoverResults, setDiscoverPage, runDiscoverSearch, handleOpenModDetails,
   discoverSource, setDiscoverSource, discoverError, discoverSort, setDiscoverSort,
+  discoverMinDownloads, setDiscoverMinDownloads,
+  discoverMaxDaysSinceUpdate, setDiscoverMaxDaysSinceUpdate,
+  discoverThresholdPreset, applyDiscoverThresholdPreset, resetDiscoverThresholds,
   selectedMods, isModSelected, onToggleModSelection, onClearModSelection, onBulkAddToDraft,
   detailsOpenModId,
   detailsSheetOpen = false,
@@ -71,6 +83,7 @@ export function DiscoverTab({
     setDiscoverLoader([]);
     setDiscoverEnvironment("any");
     setDiscoverSort("newest");
+    resetDiscoverThresholds();
     setDiscoverCategory([]);
     setDiscoverResults([]);
     setDiscoverPage(1);
@@ -109,6 +122,20 @@ export function DiscoverTab({
         setDiscoverCategory={setDiscoverCategory}
         setDiscoverLoader={setDiscoverLoader}
       />
+
+      {discoverSource !== "chunk" && (
+        <DiscoverThresholdControls
+          discoverMinDownloads={discoverMinDownloads}
+          setDiscoverMinDownloads={setDiscoverMinDownloads}
+          discoverMaxDaysSinceUpdate={discoverMaxDaysSinceUpdate}
+          setDiscoverMaxDaysSinceUpdate={setDiscoverMaxDaysSinceUpdate}
+          activePreset={discoverThresholdPreset}
+          onApplyPreset={applyDiscoverThresholdPreset}
+          onResetThresholds={resetDiscoverThresholds}
+          setDiscoverResults={setDiscoverResults}
+          setDiscoverPage={setDiscoverPage}
+        />
+      )}
 
       {/* Panel colapsable de filtros (Versiones, loaders, entorno y categorías) */}
       <DiscoverFiltersPanel

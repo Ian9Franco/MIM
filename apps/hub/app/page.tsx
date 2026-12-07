@@ -471,6 +471,13 @@ export default function Home() {
               setDiscoverCategory={c.setDiscoverCategory}
               discoverSort={c.discoverSort}
               setDiscoverSort={c.setDiscoverSort}
+              discoverMinDownloads={c.discoverMinDownloads}
+              setDiscoverMinDownloads={c.setDiscoverMinDownloads}
+              discoverMaxDaysSinceUpdate={c.discoverMaxDaysSinceUpdate}
+              setDiscoverMaxDaysSinceUpdate={c.setDiscoverMaxDaysSinceUpdate}
+              discoverThresholdPreset={c.discoverThresholdPreset}
+              applyDiscoverThresholdPreset={c.applyDiscoverThresholdPreset}
+              resetDiscoverThresholds={c.resetDiscoverThresholds}
               selectedMods={c.selectedMods}
               isModSelected={c.isModSelected}
               onToggleModSelection={c.toggleModSelection}

@@ -27,6 +27,12 @@
         "./*",
         "../../*"
       ],
+      "@mim/network-resilience": [
+        "../../packages/network-resilience/index.ts"
+      ],
+      "@mim/network-resilience/*": [
+        "../../packages/network-resilience/*"
+      ],
       "@mim-intelligence/*": [
         "../../lib/intelligence/*"
       ]

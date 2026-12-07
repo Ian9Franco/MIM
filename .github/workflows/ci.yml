@@ -91,16 +91,23 @@ jobs:
       - name: Verify MIMbot Eval Fixture Structure (SAGE-05)
         run: npm run eval:mimbot
 
-      - name: Upload Coverage to Codacy
-        env:
-          CODACY_PROJECT_TOKEN: ${{ secrets.CODACY_PROJECT_TOKEN }}
-        run: bash <(curl -Ls https://coverage.codacy.com/get.sh) report -r coverage/lcov.info
-
       - name: Upload Audited Coverage Artifact
         uses: actions/upload-artifact@v4
         with:
           name: mim-engine-coverage
           path: coverage/
+
+      # Best-effort: Codacy coverage API can fail (invalid token / 404) without blocking tests.
+      - name: Upload Coverage to Codacy
+        continue-on-error: true
+        env:
+          CODACY_PROJECT_TOKEN: ${{ secrets.CODACY_PROJECT_TOKEN }}
+        run: |
+          if [ -z "${CODACY_PROJECT_TOKEN}" ]; then
+            echo "CODACY_PROJECT_TOKEN not set; skipping Codacy coverage upload"
+            exit 0
+          fi
+          bash <(curl -Ls https://coverage.codacy.com/get.sh) report -r coverage/lcov.info
 
   dast-security-audit:
     name: Dynamic Application Security Testing (DAST) Baseline

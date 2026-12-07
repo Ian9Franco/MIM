@@ -271,7 +271,14 @@ export function useHomeDiscover({
     setActiveTab("discover");
     closeProjectDetails();
     void runDiscoverSearch(1, authorQuery, cleanPlatform);
-  }, [closeProjectDetails, runDiscoverSearch, setActiveTab]);
+  }, [
+    closeProjectDetails,
+    runDiscoverSearch,
+    setActiveTab,
+    setDiscoverCategory,
+    setDiscoverQuery,
+    setDiscoverSource,
+  ]);
 
   const handleSearchMod = useCallback((title: string) => {
     setDiscoverQuery(title);
@@ -285,7 +292,17 @@ export function useHomeDiscover({
     setDiscoverPage(1);
     setActiveTab("discover");
     closeProjectDetails();
-  }, [closeProjectDetails, setActiveTab]);
+  }, [
+    closeProjectDetails,
+    setActiveTab,
+    setDiscoverCategory,
+    setDiscoverEnvironment,
+    setDiscoverLoader,
+    setDiscoverQuery,
+    setDiscoverSource,
+    setDiscoverType,
+    setDiscoverVersion,
+  ]);
 
   const criteriaKeyRef = useRef("");
   const criteriaKey = [

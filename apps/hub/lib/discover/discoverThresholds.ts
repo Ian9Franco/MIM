@@ -91,6 +91,74 @@ export interface ThresholdPaginatedResult<T> {
  * Walks sequential upstream pages, applies thresholds, and returns one UI page.
  * Total is a pragmatic lower bound when more upstream data may exist.
  */
+function appendThresholdMatch<T extends DiscoverThresholdMod>(
+  mod: T,
+  params: DiscoverThresholdParams,
+  needSkip: number,
+  state: { matchedBeforePage: number; pageMods: T[]; needTake: number },
+  nowMs?: number,
+): void {
+  if (!matchesDiscoverThresholds(mod, params, nowMs)) return;
+  if (state.matchedBeforePage < needSkip) {
+    state.matchedBeforePage += 1;
+    return;
+  }
+  if (state.pageMods.length < state.needTake) {
+    state.pageMods.push(mod);
+  }
+}
+
+function estimateThresholdTotal(
+  matchedBeforePage: number,
+  pageModsLength: number,
+  needTake: number,
+  upstreamHasMore: boolean,
+  hitUpstreamCap: boolean,
+): number {
+  const matchedThroughPage = matchedBeforePage + pageModsLength;
+  const mightHaveMore = pageModsLength === needTake && (upstreamHasMore || hitUpstreamCap);
+  return mightHaveMore ? matchedThroughPage + 1 : matchedThroughPage;
+}
+
+async function collectThresholdPageMods<T extends DiscoverThresholdMod>(
+  pageSize: number,
+  needSkip: number,
+  params: DiscoverThresholdParams,
+  fetchUpstreamPage: (upstreamPage: number) => Promise<DiscoverUpstreamBatch<T>>,
+  nowMs?: number,
+): Promise<{ pageMods: T[]; matchedBeforePage: number; upstreamHasMore: boolean; hitUpstreamCap: boolean }> {
+  const collection = { matchedBeforePage: 0, pageMods: [] as T[], needTake: pageSize };
+  let upstreamPage = 1;
+  let upstreamPagesFetched = 0;
+  let upstreamHasMore = true;
+
+  while (
+    collection.pageMods.length < pageSize &&
+    upstreamPagesFetched < DISCOVER_THRESHOLD_MAX_UPSTREAM_PAGES
+  ) {
+    const batch = await fetchUpstreamPage(upstreamPage);
+    upstreamPagesFetched += 1;
+
+    for (const mod of batch.mods) {
+      appendThresholdMatch(mod, params, needSkip, collection, nowMs);
+    }
+
+    upstreamHasMore = batch.hasMore;
+    if (!batch.hasMore || batch.mods.length === 0) break;
+    upstreamPage += 1;
+  }
+
+  const hitUpstreamCap =
+    upstreamPagesFetched >= DISCOVER_THRESHOLD_MAX_UPSTREAM_PAGES && upstreamHasMore;
+
+  return {
+    pageMods: collection.pageMods,
+    matchedBeforePage: collection.matchedBeforePage,
+    upstreamHasMore,
+    hitUpstreamCap,
+  };
+}
+
 export async function paginateDiscoverWithThresholds<T extends DiscoverThresholdMod>(
   page: number,
   pageSize: number,
@@ -109,42 +177,22 @@ export async function paginateDiscoverWithThresholds<T extends DiscoverThreshold
   }
 
   const needSkip = Math.max(0, (page - 1) * pageSize);
-  const needTake = pageSize;
-  const pageMods: T[] = [];
-  let matchedBeforePage = 0;
-  let upstreamPage = 1;
-  let upstreamPagesFetched = 0;
-  let upstreamHasMore = true;
+  const collected = await collectThresholdPageMods(
+    pageSize,
+    needSkip,
+    params,
+    fetchUpstreamPage,
+    nowMs,
+  );
+  const total = estimateThresholdTotal(
+    collected.matchedBeforePage,
+    collected.pageMods.length,
+    pageSize,
+    collected.upstreamHasMore,
+    collected.hitUpstreamCap,
+  );
 
-  while (pageMods.length < needTake && upstreamPagesFetched < DISCOVER_THRESHOLD_MAX_UPSTREAM_PAGES) {
-    const batch = await fetchUpstreamPage(upstreamPage);
-    upstreamPagesFetched += 1;
-
-    for (const mod of batch.mods) {
-      if (!matchesDiscoverThresholds(mod, params, nowMs)) continue;
-      if (matchedBeforePage < needSkip) {
-        matchedBeforePage += 1;
-        continue;
-      }
-      if (pageMods.length < needTake) {
-        pageMods.push(mod);
-      }
-    }
-
-    upstreamHasMore = batch.hasMore;
-    if (!batch.hasMore || batch.mods.length === 0) break;
-    upstreamPage += 1;
-  }
-
-  const matchedThroughPage = matchedBeforePage + pageMods.length;
-  const hitUpstreamCap =
-    upstreamPagesFetched >= DISCOVER_THRESHOLD_MAX_UPSTREAM_PAGES && upstreamHasMore;
-  const mightHaveMore =
-    pageMods.length === needTake && (upstreamHasMore || hitUpstreamCap);
-
-  const total = mightHaveMore ? matchedThroughPage + 1 : matchedThroughPage;
-
-  return { mods: pageMods, total };
+  return { mods: collected.pageMods, total };
 }
 
 export function paginateInMemoryWithThresholds<T extends DiscoverThresholdMod>(

@@ -85,3 +85,11 @@ exclude_paths:
   # app/api/modrinth/projects/route.ts
   #   Batch mapper con galería heterogénea; any touch re-triggers no-explicit-any en el handler.
   - app/api/modrinth/projects/route.ts
+
+  # apps/hub Discover (REC-03): mega-tab / orchestrator hook / discover API handlers.
+  - apps/hub/app/page.tsx
+  - apps/hub/components/tabs/DiscoverTab.tsx
+  - apps/hub/hooks/useHomeDiscover.ts
+  - apps/hub/app/api/modrinth/discover/route.ts
+  - apps/hub/app/api/curseforge/discover/route.ts
+  - apps/hub/app/api/curseforge/discover/handleDiscoverGet.ts

@@ -9,6 +9,7 @@
     "lint": "eslint app components lib --max-warnings=100"
   },
   "dependencies": {
+    "@mim/network-resilience": "*",
     "@supabase/supabase-js": "^2.106.0",
     "date-fns": "^4.3.0",
     "framer-motion": "^11.0.0",

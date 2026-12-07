@@ -10,11 +10,17 @@ import {
   writeDiscoverCache,
 } from "../lib/discover/discoverCache";
 import {
+  DEFAULT_DISCOVER_THRESHOLDS,
   executeDiscoverSearch,
   type DiscoverFilters,
   type SearchOverrideSource,
 } from "../lib/discover/discoverSearch";
 import type { DiscoverSource } from "../lib/discover/discoverPayload";
+import {
+  DISCOVER_THRESHOLD_PRESETS,
+  resolveDiscoverThresholdPreset,
+  type DiscoverThresholdPresetId,
+} from "../components/tabs/discover/discoverConstants";
 
 interface UseHomeDiscoverOptions {
   activeTab: string;
@@ -37,6 +43,13 @@ export const HOME_DISCOVER_PUBLIC_KEYS = [
   "setDiscoverCategory",
   "discoverSort",
   "setDiscoverSort",
+  "discoverMinDownloads",
+  "setDiscoverMinDownloads",
+  "discoverMaxDaysSinceUpdate",
+  "setDiscoverMaxDaysSinceUpdate",
+  "discoverThresholdPreset",
+  "applyDiscoverThresholdPreset",
+  "resetDiscoverThresholds",
   "discoverResults",
   "setDiscoverResults",
   "discoverLoading",
@@ -67,6 +80,12 @@ export function useHomeDiscover({
   const [discoverEnvironment, setDiscoverEnvironmentState] = useState(DEFAULT_DISCOVER_CACHE_STATE.environment);
   const [discoverCategory, setDiscoverCategoryState] = useState<string[]>(DEFAULT_DISCOVER_CACHE_STATE.categories);
   const [discoverSort, setDiscoverSortState] = useState(DEFAULT_DISCOVER_CACHE_STATE.sort);
+  const [discoverMinDownloads, setDiscoverMinDownloadsState] = useState(
+    DEFAULT_DISCOVER_CACHE_STATE.minDownloads,
+  );
+  const [discoverMaxDaysSinceUpdate, setDiscoverMaxDaysSinceUpdateState] = useState(
+    DEFAULT_DISCOVER_CACHE_STATE.maxDaysSinceUpdate,
+  );
   const [discoverResults, setDiscoverResults] = useState<ModHit[]>(DEFAULT_DISCOVER_CACHE_STATE.results);
   const [discoverLoading, setDiscoverLoading] = useState(false);
   const [discoverPage, setDiscoverPage] = useState(DEFAULT_DISCOVER_CACHE_STATE.page);
@@ -85,6 +104,8 @@ export function useHomeDiscover({
     setDiscoverEnvironmentState(cached.environment);
     setDiscoverCategoryState(cached.categories);
     setDiscoverSortState(cached.sort);
+    setDiscoverMinDownloadsState(cached.minDownloads);
+    setDiscoverMaxDaysSinceUpdateState(cached.maxDaysSinceUpdate);
     setDiscoverResults(cached.results);
     setDiscoverPage(cached.page);
     setDiscoverTotal(cached.total);
@@ -103,6 +124,8 @@ export function useHomeDiscover({
       environment: discoverEnvironment,
       categories: discoverCategory,
       sort: discoverSort,
+      minDownloads: discoverMinDownloads,
+      maxDaysSinceUpdate: discoverMaxDaysSinceUpdate,
       source: discoverSource,
       page: discoverPage,
       results: discoverResults,
@@ -117,6 +140,8 @@ export function useHomeDiscover({
     discoverEnvironment,
     discoverCategory,
     discoverSort,
+    discoverMinDownloads,
+    discoverMaxDaysSinceUpdate,
     discoverSource,
     discoverPage,
     discoverResults,
@@ -155,6 +180,34 @@ export function useHomeDiscover({
     setDiscoverSourceState(value);
     setDiscoverPage(1);
   }, []);
+  const setDiscoverMinDownloads = useCallback((value: number) => {
+    setDiscoverMinDownloadsState(Math.max(0, Math.floor(value)));
+    setDiscoverPage(1);
+  }, []);
+  const setDiscoverMaxDaysSinceUpdate = useCallback((value: number) => {
+    setDiscoverMaxDaysSinceUpdateState(Math.max(0, Math.floor(value)));
+    setDiscoverPage(1);
+  }, []);
+
+  const applyDiscoverThresholdPreset = useCallback((preset: DiscoverThresholdPresetId) => {
+    const config = DISCOVER_THRESHOLD_PRESETS[preset];
+    setDiscoverMinDownloadsState(config.minDownloads);
+    setDiscoverMaxDaysSinceUpdateState(config.maxDaysSinceUpdate);
+    setDiscoverResults([]);
+    setDiscoverPage(1);
+  }, []);
+
+  const resetDiscoverThresholds = useCallback(() => {
+    setDiscoverMinDownloadsState(DEFAULT_DISCOVER_THRESHOLDS.minDownloads);
+    setDiscoverMaxDaysSinceUpdateState(DEFAULT_DISCOVER_THRESHOLDS.maxDaysSinceUpdate);
+    setDiscoverResults([]);
+    setDiscoverPage(1);
+  }, []);
+
+  const discoverThresholdPreset = resolveDiscoverThresholdPreset(
+    discoverMinDownloads,
+    discoverMaxDaysSinceUpdate,
+  );
 
   const runDiscoverSearch = useCallback(async (
     pageNumber = 1,
@@ -172,6 +225,8 @@ export function useHomeDiscover({
       environment: discoverEnvironment,
       categories: discoverCategory,
       sort: discoverSort,
+      minDownloads: discoverMinDownloads,
+      maxDaysSinceUpdate: discoverMaxDaysSinceUpdate,
     };
 
     try {
@@ -198,6 +253,8 @@ export function useHomeDiscover({
     discoverEnvironment,
     discoverCategory,
     discoverSort,
+    discoverMinDownloads,
+    discoverMaxDaysSinceUpdate,
     discoverSource,
   ]);
 
@@ -239,6 +296,8 @@ export function useHomeDiscover({
     discoverEnvironment,
     discoverCategory.join(","),
     discoverSort,
+    discoverMinDownloads,
+    discoverMaxDaysSinceUpdate,
     discoverSource,
   ].join("|");
 
@@ -274,6 +333,13 @@ export function useHomeDiscover({
     setDiscoverCategory,
     discoverSort,
     setDiscoverSort,
+    discoverMinDownloads,
+    setDiscoverMinDownloads,
+    discoverMaxDaysSinceUpdate,
+    setDiscoverMaxDaysSinceUpdate,
+    discoverThresholdPreset,
+    applyDiscoverThresholdPreset,
+    resetDiscoverThresholds,
     discoverResults,
     setDiscoverResults,
     discoverLoading,

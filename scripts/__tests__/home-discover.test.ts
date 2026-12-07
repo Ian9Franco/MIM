@@ -16,6 +16,10 @@ import {
   type DiscoverFetch,
   type DiscoverFilters,
 } from "../../apps/hub/lib/discover/discoverSearch";
+import {
+  matchesDiscoverThresholds,
+  parseDiscoverThresholdParams,
+} from "../../apps/hub/lib/discover/discoverThresholds";
 import { HOME_DISCOVER_PUBLIC_KEYS } from "../../apps/hub/hooks/useHomeDiscover";
 import { activateDiscoverCard } from "../../lib/fomo/discoverCardActivation";
 
@@ -74,6 +78,8 @@ const BASE_FILTERS: DiscoverFilters = {
   environment: "client",
   categories: ["optimization"],
   sort: "downloads",
+  minDownloads: 0,
+  maxDaysSinceUpdate: 0,
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -95,6 +101,46 @@ function testQuerySerialization(): void {
   assertEqual(params.get("gameVersions"), JSON.stringify(["1.21.1", "1.20.1"]), "versions must be JSON");
   assertEqual(params.get("categories"), JSON.stringify(["optimization"]), "categories must be JSON");
   assertEqual(params.get("environments"), JSON.stringify(["client"]), "environment must be an array");
+  assertEqual(params.get("minDownloads"), null, "zero min downloads must be omitted");
+  assertEqual(params.get("maxDaysSinceUpdate"), null, "zero recency must be omitted");
+}
+
+function testThresholdQuerySerialization(): void {
+  const params = buildDiscoverQueryParams(
+    { ...BASE_FILTERS, minDownloads: 10_000, maxDaysSinceUpdate: 90 },
+    1,
+  );
+  assertEqual(params.get("minDownloads"), "10000", "min downloads must serialize");
+  assertEqual(params.get("maxDaysSinceUpdate"), "90", "recency window must serialize");
+}
+
+function testThresholdPredicate(): void {
+  const params = parseDiscoverThresholdParams(1_000, 30);
+  const now = new Date("2025-06-01T00:00:00.000Z").getTime();
+  assert(
+    matchesDiscoverThresholds(
+      { downloads: 5_000, dateModified: "2025-05-20T00:00:00.000Z" },
+      params,
+      now,
+    ),
+    "recent high-download mod must pass",
+  );
+  assert(
+    !matchesDiscoverThresholds(
+      { downloads: 200, dateModified: "2025-05-20T00:00:00.000Z" },
+      params,
+      now,
+    ),
+    "low downloads must fail",
+  );
+  assert(
+    !matchesDiscoverThresholds(
+      { downloads: 5_000, dateModified: "2024-01-01T00:00:00.000Z" },
+      params,
+      now,
+    ),
+    "stale update must fail",
+  );
 }
 
 function testDeterministicInterleave(): void {
@@ -299,7 +345,11 @@ function testPublicContract(): void {
     "discoverQuery", "setDiscoverQuery", "discoverType", "setDiscoverType",
     "discoverVersion", "setDiscoverVersion", "discoverLoader", "setDiscoverLoader",
     "discoverEnvironment", "setDiscoverEnvironment", "discoverCategory", "setDiscoverCategory",
-    "discoverSort", "setDiscoverSort", "discoverResults", "setDiscoverResults",
+    "discoverSort", "setDiscoverSort",
+    "discoverMinDownloads", "setDiscoverMinDownloads",
+    "discoverMaxDaysSinceUpdate", "setDiscoverMaxDaysSinceUpdate",
+    "discoverThresholdPreset", "applyDiscoverThresholdPreset", "resetDiscoverThresholds",
+    "discoverResults", "setDiscoverResults",
     "discoverLoading", "discoverPage", "setDiscoverPage", "discoverTotal",
     "discoverSource", "setDiscoverSource", "discoverError", "runDiscoverSearch",
     "handleSearchAuthor", "handleSearchMod",
@@ -309,6 +359,8 @@ function testPublicContract(): void {
 
 async function run(): Promise<void> {
   testQuerySerialization();
+  testThresholdQuerySerialization();
+  testThresholdPredicate();
   testDeterministicInterleave();
   testCorruptCacheJson();
   testInvalidSource();
@@ -330,7 +382,7 @@ async function run(): Promise<void> {
   testInitialSearchCompatibility();
   testDiscoverCardActivation();
   testPublicContract();
-  console.log("✓ Home Discover boundary tests passed (22 cases)");
+  console.log("✓ Home Discover boundary tests passed (24 cases)");
 }
 
 void run().catch((error: unknown) => {

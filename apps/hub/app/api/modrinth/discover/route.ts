@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { withApiGuard } from "@/lib/apiGuard";
+import {
+  discoverThresholdsActive,
+  paginateDiscoverWithThresholds,
+  paginateInMemoryWithThresholds,
+  parseDiscoverThresholdParams,
+} from "@/lib/discover/discoverThresholds";
 
 const MODRINTH_API = "https://api.modrinth.com/v2";
 const DEFAULT_PAGE_SIZE = 21;
@@ -15,6 +21,8 @@ const discoverQuerySchema = z.object({
   gameVersions: z.string().optional(),
   categories: z.string().optional(),
   environments: z.string().optional(),
+  minDownloads: z.coerce.number().int().min(0).optional().default(0),
+  maxDaysSinceUpdate: z.coerce.number().int().min(0).optional().default(0),
 });
 
 const MODRINTH_CATEGORIES = [
@@ -55,6 +63,8 @@ interface ModrinthProjectItem {
   followers?: number;
   categories?: string[];
   published?: string;
+  updated?: string;
+  date_modified?: string;
   project_type?: string;
   project_types?: string[];
   client_side?: string | null;
@@ -76,6 +86,7 @@ interface ModrinthSearchHit {
   latest_version?: string | null;
   categories?: string[];
   date_created: string;
+  date_modified?: string;
   project_type?: string;
   client_side?: string;
   server_side?: string;
@@ -89,7 +100,20 @@ export const GET = withApiGuard(
     querySchema: discoverQuerySchema,
   },
   async ({ query }) => {
-    const { loader, page, pageSize, sort, projectType, q, gameVersions: rawGv, categories: rawCat, environments: rawEnv } = query;
+    const {
+      loader,
+      page,
+      pageSize,
+      sort,
+      projectType,
+      q,
+      gameVersions: rawGv,
+      categories: rawCat,
+      environments: rawEnv,
+      minDownloads,
+      maxDaysSinceUpdate,
+    } = query;
+    const thresholdParams = parseDiscoverThresholdParams(minDownloads, maxDaysSinceUpdate);
 
     let gameVersions: string[] = [];
     try {
@@ -139,12 +163,7 @@ export const GET = withApiGuard(
           // Show the complete catalog of the creator without any restriction
           const filtered = [...(projects ?? [])];
           
-          // Paginate
-          const totalHits = filtered.length;
-          const paginated = filtered.slice(offset, offset + pageSize);
-          
-          // Map to same ModHit structure as Search Hits
-          const mods = paginated.map((p: ModrinthProjectItem) => ({
+          const modsAll = filtered.map((p: ModrinthProjectItem) => ({
             projectId:   p.id,
             externalProjectId: p.id,
             sourceProjectId: p.id,
@@ -159,6 +178,7 @@ export const GET = withApiGuard(
             latestVersion: null,
             categories:  p.categories ?? [],
             dateCreated: p.published || "",
+            dateModified: p.updated || p.date_modified || p.published || "",
             url:         `https://modrinth.com/${p.project_type ?? "mod"}/${p.slug}`,
             projectType: p.project_type ?? "mod",
             client_side: p.client_side,
@@ -173,13 +193,17 @@ export const GET = withApiGuard(
               };
             }).filter((g) => g.url),
           }));
-          
+
+          const paginated = discoverThresholdsActive(thresholdParams)
+            ? paginateInMemoryWithThresholds(modsAll, page, pageSize, thresholdParams)
+            : { mods: modsAll.slice(offset, offset + pageSize), total: modsAll.length };
+
           return NextResponse.json({
-            mods,
-            total: totalHits,
+            mods: paginated.mods,
+            total: paginated.total,
             page,
             pageSize,
-            totalPages: Math.ceil(totalHits / pageSize),
+            totalPages: Math.max(1, Math.ceil(paginated.total / pageSize)),
           });
         }
       } catch (err) {
@@ -198,12 +222,7 @@ export const GET = withApiGuard(
           const projects = await orgProjectsRes.json();
           const filtered = [...(projects ?? [])];
           
-          // Paginate
-          const totalHits = filtered.length;
-          const paginated = filtered.slice(offset, offset + pageSize);
-          
-          // Map to same ModHit structure as Search Hits, resolving V3 fields
-          const mods = paginated.map((p: ModrinthProjectItem) => {
+          const modsAll = filtered.map((p: ModrinthProjectItem) => {
             const pType = (p.project_types && p.project_types[0]) || p.project_type || "mod";
             return {
               projectId:   p.id,
@@ -220,6 +239,7 @@ export const GET = withApiGuard(
               latestVersion: null,
               categories:  p.categories ?? [],
               dateCreated: p.published || "",
+              dateModified: p.updated || p.date_modified || p.published || "",
               url:         `https://modrinth.com/${pType}/${p.slug}`,
               projectType: pType,
               client_side: p.client_side || (p.environment ? p.environment.client : null),
@@ -235,13 +255,17 @@ export const GET = withApiGuard(
               }).filter((g) => g.url),
             };
           });
-          
+
+          const paginated = discoverThresholdsActive(thresholdParams)
+            ? paginateInMemoryWithThresholds(modsAll, page, pageSize, thresholdParams)
+            : { mods: modsAll.slice(offset, offset + pageSize), total: modsAll.length };
+
           return NextResponse.json({
-            mods,
-            total: totalHits,
+            mods: paginated.mods,
+            total: paginated.total,
             page,
             pageSize,
-            totalPages: Math.ceil(totalHits / pageSize),
+            totalPages: Math.max(1, Math.ceil(paginated.total / pageSize)),
           });
         }
       } catch (err) {
@@ -301,64 +325,108 @@ export const GET = withApiGuard(
 
   const facets = JSON.stringify(facetsArray);
 
-  const res = await fetch(
+  const mapSearchHits = (hits: ModrinthSearchHit[]) =>
+    (hits ?? []).map((h: ModrinthSearchHit) => ({
+      projectId: h.project_id,
+      externalProjectId: h.project_id,
+      sourceProjectId: h.project_id,
+      platformId: h.project_id,
+      slug: h.slug,
+      title: h.title,
+      description: h.description,
+      iconUrl: h.icon_url ?? null,
+      author: h.author,
+      downloads: h.downloads,
+      follows: h.follows,
+      latestVersion: h.latest_version ?? null,
+      categories: h.categories ?? [],
+      dateCreated: h.date_created,
+      dateModified: h.date_modified || h.date_created,
+      url: `https://modrinth.com/${h.project_type ?? "mod"}/${h.slug}`,
+      projectType: h.project_type ?? "mod",
+      client_side: h.client_side,
+      server_side: h.server_side,
+      gallery: [
+        ...(h.featured_gallery
+          ? [
+              {
+                url: h.featured_gallery,
+                thumbnailUrl: h.featured_gallery,
+                title: "Featured",
+                featured: true,
+              },
+            ]
+          : []),
+        ...(h.gallery ?? []).map((g) => ({
+          url: g,
+          thumbnailUrl: g,
+          title: "",
+          featured: false,
+        })),
+      ],
+    }));
+
+  const fetchModrinthSearchPage = async (upstreamPage: number) => {
+    const upstreamOffset = (upstreamPage - 1) * pageSize;
+    const res = await fetch(
       `${MODRINTH_API}/search` +
         `?facets=${encodeURIComponent(facets)}` +
         `&index=${sort}` +
         (queryText ? `&query=${encodeURIComponent(queryText)}` : "") +
         `&limit=${pageSize}` +
-        `&offset=${offset}`,
-      { headers }
+        `&offset=${upstreamOffset}`,
+      { headers },
     );
 
     if (!res.ok) {
-      return NextResponse.json({ error: "Modrinth API error", status: res.status }, { status: 502 });
+      throw new Error(`Modrinth API error ${res.status}`);
     }
 
     const data = await res.json();
+    const hits = (data.hits ?? []) as ModrinthSearchHit[];
+    const totalHits = data.total_hits ?? 0;
 
-    const mods = (data.hits ?? [])
-      .map((h: ModrinthSearchHit) => ({
-        projectId:   h.project_id,
-        externalProjectId: h.project_id,
-        sourceProjectId: h.project_id,
-        platformId: h.project_id,
-        slug:        h.slug,
-        title:       h.title,
-        description: h.description,
-        iconUrl:     h.icon_url ?? null,
-        author:      h.author,
-        downloads:   h.downloads,
-        follows:     h.follows,
-        latestVersion: h.latest_version ?? null,
-        categories:  h.categories ?? [],
-        dateCreated: h.date_created,
-        url:         `https://modrinth.com/${h.project_type ?? "mod"}/${h.slug}`,
-        projectType: h.project_type ?? "mod",
-        client_side: h.client_side,
-        server_side: h.server_side,
-        gallery:     [
-          ...(h.featured_gallery ? [{
-            url: h.featured_gallery,
-            thumbnailUrl: h.featured_gallery,
-            title: "Featured",
-            featured: true
-          }] : []),
-          ...(h.gallery ?? []).map((g) => ({
-            url: g,
-            thumbnailUrl: g,
-            title: "",
-            featured: false
-          }))
-        ],
-      }));
+    return {
+      mods: mapSearchHits(hits),
+      hasMore: upstreamOffset + hits.length < totalHits,
+      totalHits,
+    };
+  };
 
-    return NextResponse.json({
-      mods,
-      total: data.total_hits ?? 0,
+  if (!discoverThresholdsActive(thresholdParams)) {
+    try {
+      const batch = await fetchModrinthSearchPage(page);
+      const total = batch.totalHits ?? batch.mods.length;
+
+      return NextResponse.json({
+        mods: batch.mods,
+        total,
+        page,
+        pageSize,
+        totalPages: Math.max(1, Math.ceil(total / pageSize)),
+      });
+    } catch {
+      return NextResponse.json({ error: "Modrinth API error" }, { status: 502 });
+    }
+  }
+
+  try {
+    const paginated = await paginateDiscoverWithThresholds(
       page,
       pageSize,
-      totalPages: Math.ceil((data.total_hits ?? 0) / pageSize),
+      thresholdParams,
+      fetchModrinthSearchPage,
+    );
+
+    return NextResponse.json({
+      mods: paginated.mods,
+      total: paginated.total,
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(paginated.total / pageSize)),
     });
+  } catch {
+    return NextResponse.json({ error: "Modrinth API error" }, { status: 502 });
+  }
   }
 );

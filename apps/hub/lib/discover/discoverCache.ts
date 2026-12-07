@@ -4,6 +4,7 @@ import {
   decodeStringArray,
   type DiscoverSource,
 } from "./discoverPayload";
+import { normalizeDiscoverThresholdValue } from "./discoverThresholds";
 
 export const DISCOVER_CACHE_KEYS = {
   query: "mim_discover_query",
@@ -19,6 +20,8 @@ export const DISCOVER_CACHE_KEYS = {
   page: "mim_discover_page",
   results: "mim_discover_results",
   total: "mim_discover_total",
+  minDownloads: "mim_discover_min_downloads",
+  maxDaysSinceUpdate: "mim_discover_max_days_since_update",
 } as const;
 
 export const DISCOVER_SORTS = ["relevance", "downloads", "follows", "newest", "updated"] as const;
@@ -50,6 +53,8 @@ export interface DiscoverCacheState {
   environment: string;
   categories: string[];
   sort: string;
+  minDownloads: number;
+  maxDaysSinceUpdate: number;
   source: DiscoverSource;
   page: number;
   results: ModHit[];
@@ -64,6 +69,8 @@ export const DEFAULT_DISCOVER_CACHE_STATE: DiscoverCacheState = {
   environment: "any",
   categories: [],
   sort: "newest",
+  minDownloads: 0,
+  maxDaysSinceUpdate: 0,
   source: "all",
   page: 1,
   results: [],
@@ -127,6 +134,12 @@ export function parseDiscoverTotal(value: string | null): number {
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : 0;
 }
 
+export function parseDiscoverThresholdNumber(value: string | null): number {
+  if (value === null) return 0;
+  const parsed = Number(value);
+  return normalizeDiscoverThresholdValue(parsed);
+}
+
 export function parseDiscoverStringArray(value: string | null): string[] {
   return decodeStringArray(parseJson(value));
 }
@@ -179,6 +192,10 @@ export function readDiscoverCache(storage: DiscoverStorage): DiscoverCacheState 
     environment: parseDiscoverEnvironment(storage.getItem(DISCOVER_CACHE_KEYS.environment)),
     categories: parseDiscoverStringArray(storage.getItem(DISCOVER_CACHE_KEYS.category)),
     sort: resolveCachedSort(storage),
+    minDownloads: parseDiscoverThresholdNumber(storage.getItem(DISCOVER_CACHE_KEYS.minDownloads)),
+    maxDaysSinceUpdate: parseDiscoverThresholdNumber(
+      storage.getItem(DISCOVER_CACHE_KEYS.maxDaysSinceUpdate),
+    ),
     source: resolveCachedSource(storage),
     page: parseDiscoverPage(storage.getItem(DISCOVER_CACHE_KEYS.page)),
     results: parseDiscoverResults(storage.getItem(DISCOVER_CACHE_KEYS.results)),
@@ -206,6 +223,14 @@ export function writeDiscoverCache(storage: DiscoverStorage, state: DiscoverCach
   storage.setItem(DISCOVER_CACHE_KEYS.environment, normalizedEnvironment(state.environment));
   storage.setItem(DISCOVER_CACHE_KEYS.category, JSON.stringify(decodeStringArray(state.categories)));
   storage.setItem(DISCOVER_CACHE_KEYS.sort, normalizedSort(state.sort));
+  storage.setItem(
+    DISCOVER_CACHE_KEYS.minDownloads,
+    String(parseDiscoverThresholdNumber(String(state.minDownloads))),
+  );
+  storage.setItem(
+    DISCOVER_CACHE_KEYS.maxDaysSinceUpdate,
+    String(parseDiscoverThresholdNumber(String(state.maxDaysSinceUpdate))),
+  );
   storage.setItem(DISCOVER_CACHE_KEYS.source, state.source);
   storage.setItem(DISCOVER_CACHE_KEYS.page, String(parseDiscoverPage(String(state.page))));
   storage.setItem(DISCOVER_CACHE_KEYS.results, JSON.stringify(state.results));

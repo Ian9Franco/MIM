@@ -4,6 +4,10 @@ import {
   type DiscoverPayload,
   type DiscoverSource,
 } from "./discoverPayload";
+import {
+  filterModsByDiscoverThresholds,
+  type DiscoverThresholdParams,
+} from "./discoverThresholds";
 
 export const PROVIDER_ENDPOINTS = {
   modrinth: "/api/modrinth/discover",
@@ -23,7 +27,19 @@ export interface DiscoverFilters {
   environment: string;
   categories: string[];
   sort: string;
+  /** 0 = no minimum download filter */
+  minDownloads: number;
+  /** 0 = no recency filter; otherwise updated within last N days */
+  maxDaysSinceUpdate: number;
 }
+
+export const DEFAULT_DISCOVER_THRESHOLDS: Pick<
+  DiscoverFilters,
+  "minDownloads" | "maxDaysSinceUpdate"
+> = {
+  minDownloads: 0,
+  maxDaysSinceUpdate: 0,
+};
 
 export interface DiscoverSearchInput {
   source: DiscoverSource;
@@ -54,7 +70,7 @@ export function buildDiscoverQueryParams(
   const environments =
     filters.environment && filters.environment !== "any" ? [filters.environment] : [];
 
-  return new URLSearchParams({
+  const params = new URLSearchParams({
     projectType: filters.projectType,
     loader: filters.loaders.length > 0 ? filters.loaders.join(",") : "any",
     page: String(pageNumber),
@@ -65,6 +81,26 @@ export function buildDiscoverQueryParams(
     categories: JSON.stringify(filters.categories),
     environments: JSON.stringify(environments),
   });
+
+  if (filters.minDownloads > 0) {
+    params.set("minDownloads", String(filters.minDownloads));
+  }
+  if (filters.maxDaysSinceUpdate > 0) {
+    params.set("maxDaysSinceUpdate", String(filters.maxDaysSinceUpdate));
+  }
+
+  return params;
+}
+
+function applyClientThresholds(
+  payload: DiscoverPayload,
+  thresholds: DiscoverThresholdParams,
+): DiscoverPayload {
+  const mods = filterModsByDiscoverThresholds(payload.mods, thresholds);
+  return {
+    mods,
+    total: mods.length,
+  };
 }
 
 export function interleaveDiscoverResults(left: ModHit[], right: ModHit[]): ModHit[] {
@@ -111,7 +147,11 @@ async function requestBedrock(
   if (!response.ok) throw new Error("Error en la API de Bedrock (chunk.gg)");
 
   const payload: unknown = await response.json();
-  return decodeDiscoverPayload(payload, "chunk");
+  const decoded = decodeDiscoverPayload(payload, "chunk");
+  return applyClientThresholds(decoded, {
+    minDownloads: filters.minDownloads,
+    maxDaysSinceUpdate: filters.maxDaysSinceUpdate,
+  });
 }
 
 function fulfilledPayload(

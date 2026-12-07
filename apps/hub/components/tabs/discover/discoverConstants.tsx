@@ -33,6 +33,55 @@ export const MOD_TYPES = [
 
 export const DISCOVER_PAGE_SIZE = 12;
 
+export const DISCOVER_MIN_DOWNLOAD_PRESETS = [
+  { value: 0, label: "Sin mínimo" },
+  { value: 1_000, label: "1K+" },
+  { value: 10_000, label: "10K+" },
+  { value: 100_000, label: "100K+" },
+] as const;
+
+export const DISCOVER_RECENCY_PRESETS = [
+  { value: 0, label: "Sin límite" },
+  { value: 30, label: "30 días" },
+  { value: 90, label: "90 días" },
+  { value: 180, label: "180 días" },
+] as const;
+
+export type DiscoverThresholdPresetId = "mantenidos" | "emergentes";
+
+export const DISCOVER_THRESHOLD_PRESETS: Record<
+  DiscoverThresholdPresetId,
+  { label: string; minDownloads: number; maxDaysSinceUpdate: number }
+> = {
+  mantenidos: {
+    label: "Mantenidos",
+    minDownloads: 10_000,
+    maxDaysSinceUpdate: 90,
+  },
+  emergentes: {
+    label: "Emergentes",
+    minDownloads: 500,
+    maxDaysSinceUpdate: 30,
+  },
+};
+
+export function resolveDiscoverThresholdPreset(
+  minDownloads: number,
+  maxDaysSinceUpdate: number,
+): DiscoverThresholdPresetId | null {
+  for (const [id, preset] of Object.entries(DISCOVER_THRESHOLD_PRESETS) as Array<
+    [DiscoverThresholdPresetId, (typeof DISCOVER_THRESHOLD_PRESETS)[DiscoverThresholdPresetId]]
+  >) {
+    if (
+      preset.minDownloads === minDownloads &&
+      preset.maxDaysSinceUpdate === maxDaysSinceUpdate
+    ) {
+      return id;
+    }
+  }
+  return null;
+}
+
 export const ENVIRONMENTS = [
   { value: "any", label: "Cualquiera" },
   { value: "client", label: "Cliente" },
